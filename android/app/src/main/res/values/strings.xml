@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Apple Music Glass</string>
+    <string name="title_activity_main">Apple Music Glass</string>
+    <string name="package_name">com.marcotang.applemusicliquid</string>
+    <string name="custom_url_scheme">com.marcotang.applemusicliquid</string>
+</resources>
