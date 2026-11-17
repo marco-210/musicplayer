@@ -8,10 +8,21 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/svg+xml" href="/apple-music.svg" />
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('apple_glass_theme');
+          if (saved === 'light') {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- Spotify Web Playback SDK -->
     <script src="https://sdk.scdn.co/spotify-player.js"></script>
   </head>
-  <body class="h-full w-full bg-[#0D0D11] text-white selection:bg-[#FA233B]/40 selection:text-white overflow-hidden select-none">
+  <body class="h-full w-full bg-[#0D0D11] dark:bg-[#0D0D11] text-white overflow-hidden select-none">
     <div id="root" class="h-full w-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

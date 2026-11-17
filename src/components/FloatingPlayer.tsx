@@ -92,7 +92,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
       <div className="w-full max-w-4xl h-20 rounded-[28px] glass-pill flex items-center justify-between px-5 pointer-events-auto transition-all duration-300">
         {/* Left: Track Information */}
         <div className="flex items-center gap-3.5 w-1/4 min-w-[200px]">
-          <div className="relative group w-12 h-12 rounded-xl overflow-hidden shadow-lg border border-white/10 flex-shrink-0 bg-neutral-900">
+          <div className="relative group w-12 h-12 rounded-xl overflow-hidden shadow-lg border border-black/10 dark:border-white/10 flex-shrink-0 bg-neutral-200 dark:bg-neutral-900">
             {currentTrack?.album?.images?.[0]?.url ? (
               <img
                 src={currentTrack.album.images[0].url}
@@ -100,29 +100,29 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center bg-white/5">
-                <Heart className="w-5 h-5 text-white/30" />
+              <div className="w-full h-full flex items-center justify-center bg-black/5 dark:bg-white/5">
+                <Heart className="w-5 h-5 text-neutral-400 dark:text-white/30" />
               </div>
             )}
             <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="text-[14px] font-semibold text-white truncate hover:underline cursor-pointer">
+            <div className="text-[14px] font-semibold text-neutral-900 dark:text-white truncate hover:underline cursor-pointer">
               {currentTrack?.name || 'No Track Selected'}
             </div>
-            <div className="text-[12px] text-white/50 truncate hover:text-white/80 cursor-pointer">
+            <div className="text-[12px] text-neutral-500 hover:text-neutral-800 dark:text-white/50 dark:hover:text-white/80 truncate cursor-pointer">
               {currentTrack?.artists?.map((a) => a.name).join(', ') || 'Apple Music Glass'}
             </div>
           </div>
 
           <button
             onClick={() => setIsLiked(!isLiked)}
-            className="p-1.5 rounded-full hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+            className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-neutral-400 hover:text-neutral-700 dark:text-white/40 dark:hover:text-white transition-colors"
           >
             <Heart
               className={`w-4 h-4 transition-colors ${
-                isLiked ? 'fill-[#FA233B] text-[#FA233B]' : 'text-white/40'
+                isLiked ? 'fill-[#FA233B] text-[#FA233B]' : 'text-neutral-400 dark:text-white/40'
               }`}
             />
           </button>
@@ -135,7 +135,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
             <button
               onClick={() => setIsShuffle(!isShuffle)}
               className={`p-1.5 rounded-full transition-colors ${
-                isShuffle ? 'text-[#FA233B]' : 'text-white/40 hover:text-white'
+                isShuffle ? 'text-[#FA233B]' : 'text-neutral-400 hover:text-neutral-800 dark:text-white/40 dark:hover:text-white'
               }`}
               title="Shuffle"
             >
@@ -144,7 +144,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
 
             <button
               onClick={() => SpotifyPlayerService.previous()}
-              className="p-1.5 rounded-full text-white/80 hover:text-white hover:scale-110 active:scale-95 transition-all"
+              className="p-1.5 rounded-full text-neutral-700 hover:text-black dark:text-white/80 dark:hover:text-white hover:scale-110 active:scale-95 transition-all"
               title="Previous Track"
             >
               <SkipBack className="w-5 h-5 fill-current" />
@@ -152,7 +152,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
 
             <button
               onClick={() => SpotifyPlayerService.togglePlay()}
-              className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center hover:scale-108 active:scale-95 shadow-xl hover:shadow-white/20 transition-all duration-150"
+              className="w-10 h-10 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black flex items-center justify-center hover:scale-108 active:scale-95 shadow-xl transition-all duration-150"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -164,7 +164,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
 
             <button
               onClick={() => SpotifyPlayerService.next()}
-              className="p-1.5 rounded-full text-white/80 hover:text-white hover:scale-110 active:scale-95 transition-all"
+              className="p-1.5 rounded-full text-neutral-700 hover:text-black dark:text-white/80 dark:hover:text-white hover:scale-110 active:scale-95 transition-all"
               title="Next Track"
             >
               <SkipForward className="w-5 h-5 fill-current" />
@@ -175,7 +175,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
                 setRepeatMode(repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off')
               }
               className={`p-1.5 rounded-full transition-colors ${
-                repeatMode !== 'off' ? 'text-[#FA233B]' : 'text-white/40 hover:text-white'
+                repeatMode !== 'off' ? 'text-[#FA233B]' : 'text-neutral-400 hover:text-neutral-800 dark:text-white/40 dark:hover:text-white'
               }`}
               title="Repeat"
             >
@@ -184,15 +184,17 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
           </div>
 
           {/* Scrubber Bar */}
-          <div className="w-full flex items-center gap-2.5 text-[11px] font-medium text-white/40">
+          <div className="w-full flex items-center gap-2.5 text-[11px] font-medium text-neutral-400 dark:text-white/40">
             <span className="w-8 text-right tabular-nums">{formatTime(displayProgress)}</span>
             <div
               ref={progressBarRef}
               onClick={handleSeek}
-              className="flex-1 h-1.5 bg-white/10 hover:h-2 rounded-full cursor-pointer relative overflow-hidden transition-all group"
+              className="flex-1 h-1.5 bg-black/10 dark:bg-white/10 hover:h-2 rounded-full cursor-pointer relative overflow-hidden transition-all group"
             >
               <div
-                className="absolute left-0 top-0 bottom-0 bg-white group-hover:bg-[#FA233B] rounded-full transition-all duration-100"
+                className={`absolute left-0 top-0 bottom-0 bg-neutral-800 dark:bg-white group-hover:bg-[#FA233B] rounded-full ${
+                  isPlaying ? 'transition-[width] duration-1000 ease-linear' : 'transition-[width] duration-150'
+                }`}
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -207,7 +209,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
             className={`p-2 rounded-xl transition-colors ${
               showLyrics
                 ? 'bg-[#FA233B] text-white shadow-md shadow-[#FA233B]/30'
-                : 'text-white/50 hover:text-white hover:bg-white/10'
+                : 'text-neutral-500 hover:text-neutral-800 hover:bg-black/10 dark:text-white/50 dark:hover:text-white dark:hover:bg-white/10'
             }`}
             title="Lyrics"
           >
@@ -215,7 +217,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
           </button>
 
           <button
-            className="p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-2 rounded-xl text-neutral-500 hover:text-neutral-800 hover:bg-black/10 dark:text-white/50 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
             title="Devices"
           >
             <Tv className="w-4 h-4" />
@@ -225,10 +227,10 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
           <div className="flex items-center gap-2 group">
             <button
               onClick={toggleMute}
-              className="text-white/50 hover:text-white transition-colors"
+              className="text-neutral-500 hover:text-neutral-800 dark:text-white/50 dark:hover:text-white transition-colors"
             >
               {isMuted || volume === 0 ? (
-                <VolumeX className="w-4 h-4 text-white/40" />
+                <VolumeX className="w-4 h-4 text-neutral-400 dark:text-white/40" />
               ) : volume < 0.5 ? (
                 <Volume1 className="w-4 h-4" />
               ) : (
@@ -242,7 +244,7 @@ export const FloatingPlayer: React.FC<FloatingPlayerProps> = ({
               step="0.01"
               value={isMuted ? 0 : volume}
               onChange={handleVolumeChange}
-              className="w-20 h-1 bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#FA233B] group-hover:bg-white/30 transition-colors"
+              className="w-20 h-1 bg-black/15 dark:bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#FA233B] group-hover:bg-black/30 dark:group-hover:bg-white/30 transition-colors"
             />
           </div>
         </div>

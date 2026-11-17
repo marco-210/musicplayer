@@ -15,13 +15,19 @@ import {
 const BASE_URL = 'https://api.spotify.com/v1';
 
 async function fetchSpotify<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  let token = SpotifyAuthService.getAccessToken();
-
-  if (!token || SpotifyAuthService.isDemoMode()) {
+  if (SpotifyAuthService.isDemoMode()) {
     throw new Error('DEMO_MODE');
   }
 
-  let res = await fetch(`${BASE_URL}${endpoint}`, {
+  let token = await SpotifyAuthService.getOrRefreshAccessToken();
+
+  if (!token) {
+    throw new Error('DEMO_MODE');
+  }
+
+  const url = endpoint.startsWith('http') ? endpoint : `${BASE_URL}${endpoint}`;
+
+  let res = await fetch(url, {
     ...options,
     headers: {
       ...options.headers,
@@ -34,7 +40,7 @@ async function fetchSpotify<T>(endpoint: string, options: RequestInit = {}): Pro
     // Attempt token refresh
     token = await SpotifyAuthService.refreshAccessToken();
     if (token) {
-      res = await fetch(`${BASE_URL}${endpoint}`, {
+      res = await fetch(url, {
         ...options,
         headers: {
           ...options.headers,
@@ -64,18 +70,80 @@ export class SpotifyApiService {
     }
   }
 
+  /**
+   * Fetches all user playlists by following Spotify API pagination
+   */
   static async getUserPlaylists(): Promise<SpotifyPlaylist[]> {
-    try {
-      const data = await fetchSpotify<{ items: SpotifyPlaylist[] }>('/me/playlists?limit=30');
-      return data.items || [];
-    } catch {
+    if (SpotifyAuthService.isDemoMode()) {
       return MOCK_PLAYLISTS;
+    }
+    try {
+      const allPlaylists: SpotifyPlaylist[] = [];
+      let nextUrl: string | null = '/me/playlists?limit=50';
+
+      while (nextUrl) {
+        const data: { items?: SpotifyPlaylist[]; next?: string | null } = await fetchSpotify(nextUrl);
+        if (data.items && data.items.length > 0) {
+          allPlaylists.push(...data.items);
+        }
+        nextUrl = data.next || null;
+        // Cap at 250 playlists for performance
+        if (allPlaylists.length >= 250) break;
+      }
+
+      return allPlaylists;
+    } catch (e) {
+      console.warn('Failed to fetch user playlists:', e);
+      return MOCK_PLAYLISTS;
+    }
+  }
+
+  /**
+   * Fetches all tracks for a specific playlist by following pagination
+   */
+  static async getPlaylistTracks(playlistId: string): Promise<SpotifyTrack[]> {
+    if (SpotifyAuthService.isDemoMode()) {
+      return MOCK_TRACKS;
+    }
+    try {
+      const allTracks: SpotifyTrack[] = [];
+      let nextUrl: string | null = `/playlists/${playlistId}/tracks?limit=100`;
+
+      while (nextUrl) {
+        const data: {
+          items?: Array<{ track?: SpotifyTrack | null }>;
+          next?: string | null;
+        } = await fetchSpotify(nextUrl);
+
+        if (data.items && data.items.length > 0) {
+          const validTracks = data.items
+            .map((item) => item.track)
+            .filter((t): t is SpotifyTrack => Boolean(t && t.id && t.name));
+          allTracks.push(...validTracks);
+        }
+        nextUrl = data.next || null;
+        // Cap at 500 tracks per playlist
+        if (allTracks.length >= 500) break;
+      }
+
+      return allTracks;
+    } catch (e) {
+      console.warn('Failed to fetch playlist tracks:', e);
+      return MOCK_TRACKS;
     }
   }
 
   static async getPlaylist(playlistId: string): Promise<SpotifyPlaylist | null> {
     try {
       const data = await fetchSpotify<SpotifyPlaylist>(`/playlists/${playlistId}`);
+      if (data) {
+        // Fetch full tracks list with pagination
+        const fullTracks = await this.getPlaylistTracks(playlistId);
+        data.tracks = {
+          total: fullTracks.length,
+          items: fullTracks.map((t) => ({ track: t })),
+        };
+      }
       return data;
     } catch {
       const found = MOCK_PLAYLISTS.find((p) => p.id === playlistId);
@@ -95,21 +163,45 @@ export class SpotifyApiService {
   static async getRecentlyPlayed(): Promise<SpotifyTrack[]> {
     try {
       const data = await fetchSpotify<{ items: Array<{ track: SpotifyTrack }> }>(
-        '/me/player/recently-played?limit=15'
+        '/me/player/recently-played?limit=20'
       );
-      return data.items.map((i) => i.track);
+      return data.items.map((i) => i.track).filter((t) => t && t.id);
     } catch {
       return MOCK_TRACKS;
     }
   }
 
+  /**
+   * Fetches all user liked songs with full Spotify API pagination
+   */
   static async getLikedSongs(): Promise<SpotifyTrack[]> {
+    if (SpotifyAuthService.isDemoMode()) {
+      return MOCK_TRACKS;
+    }
     try {
-      const data = await fetchSpotify<{ items: Array<{ track: SpotifyTrack }> }>(
-        '/me/tracks?limit=30'
-      );
-      return data.items.map((i) => i.track);
-    } catch {
+      const allTracks: SpotifyTrack[] = [];
+      let nextUrl: string | null = '/me/tracks?limit=50';
+
+      while (nextUrl) {
+        const data: {
+          items?: Array<{ track?: SpotifyTrack | null }>;
+          next?: string | null;
+        } = await fetchSpotify(nextUrl);
+
+        if (data.items && data.items.length > 0) {
+          const validTracks = data.items
+            .map((i) => i.track)
+            .filter((t): t is SpotifyTrack => Boolean(t && t.id && t.name));
+          allTracks.push(...validTracks);
+        }
+        nextUrl = data.next || null;
+        // Fetch up to 500 songs in initial sync
+        if (allTracks.length >= 500) break;
+      }
+
+      return allTracks;
+    } catch (e) {
+      console.warn('Failed to fetch liked songs:', e);
       return MOCK_TRACKS;
     }
   }

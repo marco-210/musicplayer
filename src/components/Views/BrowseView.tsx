@@ -1,5 +1,5 @@
 import React from 'react';
-import { Radio, Flame, Sparkles, Compass, Music, Disc } from 'lucide-react';
+import { Radio, Flame, Music } from 'lucide-react';
 import { SpotifyTrack } from '../../types/spotify';
 
 interface BrowseViewProps {
@@ -7,7 +7,7 @@ interface BrowseViewProps {
   tracks: SpotifyTrack[];
 }
 
-export const BrowseView: React.FC<BrowseViewProps> = ({ onPlayTrack, tracks }) => {
+export const BrowseView: React.FC<BrowseViewProps> = React.memo(({ onPlayTrack, tracks }) => {
   const categories = [
     { title: 'Cantopop & HK Hits', color: 'from-[#FA233B] to-[#FF6B6B]', count: '2.4M Listeners' },
     { title: 'Mandopop Classics', color: 'from-[#8E2DE2] to-[#4A00E0]', count: '3.1M Listeners' },
@@ -20,8 +20,8 @@ export const BrowseView: React.FC<BrowseViewProps> = ({ onPlayTrack, tracks }) =
   return (
     <div className="space-y-10 pb-28">
       <div>
-        <h1 className="text-3xl font-extrabold text-white tracking-tight mb-2">Browse & Radio</h1>
-        <p className="text-sm text-white/50">Explore global music, trending genres, and live stations.</p>
+        <h1 className="text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight mb-2">Browse & Radio</h1>
+        <p className="text-sm text-neutral-500 dark:text-white/50">Explore global music, trending genres, and live stations.</p>
       </div>
 
       {/* Genre Grid */}
@@ -33,17 +33,17 @@ export const BrowseView: React.FC<BrowseViewProps> = ({ onPlayTrack, tracks }) =
             className={`relative h-36 rounded-2xl p-5 overflow-hidden cursor-pointer bg-gradient-to-br ${cat.color} shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 flex flex-col justify-between group`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-white/70">
+              <span className="text-xs font-semibold uppercase tracking-wider text-white/80">
                 Radio Station
               </span>
-              <Radio className="w-5 h-5 text-white/80 group-hover:animate-pulse" />
+              <Radio className="w-5 h-5 text-white/90 group-hover:animate-pulse" />
             </div>
 
             <div>
               <h3 className="text-lg font-bold text-white tracking-tight leading-snug">
                 {cat.title}
               </h3>
-              <span className="text-[11px] text-white/80 font-medium">{cat.count}</span>
+              <span className="text-[11px] text-white/85 font-medium">{cat.count}</span>
             </div>
 
             {/* Subtle glow circle */}
@@ -54,38 +54,44 @@ export const BrowseView: React.FC<BrowseViewProps> = ({ onPlayTrack, tracks }) =
 
       {/* Charts Section */}
       <div>
-        <h2 className="text-xl font-bold text-white tracking-tight mb-4 flex items-center gap-2">
+        <h2 className="text-xl font-bold text-neutral-900 dark:text-white tracking-tight mb-4 flex items-center gap-2">
           <Flame className="w-5 h-5 text-[#FA233B]" />
           <span>Top Hong Kong & Global Charts</span>
         </h2>
 
-        <div className="rounded-2xl glass-card divide-y divide-white/[0.06] overflow-hidden">
-          {tracks.slice(0, 5).map((track, i) => (
+        <div className="rounded-2xl glass-card divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
+          {tracks.slice(0, 8).map((track, i) => (
             <div
               key={track.id}
               onClick={() => onPlayTrack(track)}
-              className="flex items-center justify-between px-5 py-3 hover:bg-white/[0.06] cursor-pointer transition-colors group"
+              className="flex items-center justify-between px-5 py-3 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer transition-colors group"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <span className="text-sm font-bold text-white/40 w-4 text-center group-hover:text-[#FA233B]">
+                <span className="text-sm font-bold text-neutral-400 dark:text-white/40 w-4 text-center group-hover:text-[#FA233B]">
                   {i + 1}
                 </span>
-                <img
-                  src={track.album.images[0]?.url}
-                  alt={track.name}
-                  className="w-10 h-10 rounded-lg object-cover shadow-sm"
-                />
+                {track.album?.images?.[0]?.url ? (
+                  <img
+                    src={track.album.images[0].url}
+                    alt={track.name}
+                    className="w-10 h-10 rounded-lg object-cover shadow-sm"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-black/5 dark:bg-white/5">
+                    <Music className="w-5 h-5 text-neutral-400 dark:text-white/40" />
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white truncate group-hover:text-[#FA233B] transition-colors">
+                  <div className="text-sm font-semibold text-neutral-900 dark:text-white truncate group-hover:text-[#FA233B] transition-colors">
                     {track.name}
                   </div>
-                  <div className="text-xs text-white/50 truncate">
-                    {track.artists.map((a) => a.name).join(', ')}
+                  <div className="text-xs text-neutral-500 dark:text-white/50 truncate">
+                    {track.artists?.map((a) => a.name).join(', ') || 'Unknown Artist'}
                   </div>
                 </div>
               </div>
 
-              <span className="text-xs text-white/40 font-mono">
+              <span className="text-xs text-neutral-400 dark:text-white/40 font-mono">
                 {Math.floor(track.duration_ms / 60000)}:
                 {String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, '0')}
               </span>
@@ -95,4 +101,4 @@ export const BrowseView: React.FC<BrowseViewProps> = ({ onPlayTrack, tracks }) =
       </div>
     </div>
   );
-};
+});

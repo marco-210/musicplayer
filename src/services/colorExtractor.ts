@@ -3,6 +3,7 @@ export interface ColorPalette {
   secondary: string;
   accent: string;
   background: string;
+  lightBackground: string;
 }
 
 const DEFAULT_PALETTE: ColorPalette = {
@@ -10,6 +11,7 @@ const DEFAULT_PALETTE: ColorPalette = {
   secondary: '#8E2DE2',
   accent: '#4A00E0',
   background: '#0B0914',
+  lightBackground: '#F4F5F8',
 };
 
 // Preset dynamic palettes for tracks without images or during initial load
@@ -19,35 +21,47 @@ export const PRESET_PALETTES: Record<string, ColorPalette> = {
     secondary: '#FF6B6B',
     accent: '#845EC2',
     background: '#190A10',
+    lightBackground: '#FFF0F3',
   },
   blue: {
     primary: '#007AFF',
     secondary: '#5856D6',
     accent: '#30D158',
     background: '#070D1E',
+    lightBackground: '#F0F5FF',
   },
   purple: {
     primary: '#AF52DE',
     secondary: '#5856D6',
     accent: '#FF2D55',
     background: '#120A1F',
+    lightBackground: '#F7F0FC',
   },
   green: {
     primary: '#30D158',
     secondary: '#34C759',
     accent: '#00C7BE',
     background: '#06160E',
+    lightBackground: '#F0FBF4',
   },
   sunset: {
     primary: '#FF9500',
     secondary: '#FF2D55',
     accent: '#AF52DE',
     background: '#1E0E0A',
+    lightBackground: '#FFF5F0',
   },
 };
 
+// Cache extracted palettes to prevent duplicate image loading & UI re-renders
+const paletteCache = new Map<string, ColorPalette>();
+
 export async function extractPaletteFromImage(imageUrl?: string): Promise<ColorPalette> {
   if (!imageUrl) return DEFAULT_PALETTE;
+
+  if (paletteCache.has(imageUrl)) {
+    return paletteCache.get(imageUrl)!;
+  }
 
   return new Promise((resolve) => {
     const img = new Image();
@@ -109,14 +123,20 @@ export async function extractPaletteFromImage(imageUrl?: string): Promise<ColorP
         const toRgb = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
         const toDarkBg = (c: { r: number; g: number; b: number }) =>
           `rgb(${Math.floor(c.r * 0.15)}, ${Math.floor(c.g * 0.15)}, ${Math.floor(c.b * 0.18)})`;
+        const toLightBg = (c: { r: number; g: number; b: number }) =>
+          `rgb(${Math.min(255, 242 + Math.floor(c.r * 0.05))}, ${Math.min(255, 242 + Math.floor(c.g * 0.05))}, ${Math.min(255, 245 + Math.floor(c.b * 0.04))})`;
 
-        resolve({
+        const result: ColorPalette = {
           primary: toRgb(p),
           secondary: toRgb(s),
           accent: toRgb(a),
           background: toDarkBg(p),
-        });
-      } catch (err) {
+          lightBackground: toLightBg(p),
+        };
+
+        paletteCache.set(imageUrl, result);
+        resolve(result);
+      } catch {
         resolve(DEFAULT_PALETTE);
       }
     };

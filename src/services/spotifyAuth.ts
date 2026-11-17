@@ -43,12 +43,12 @@ function base64encode(input: ArrayBuffer): string {
 }
 
 export class SpotifyAuthService {
-  private static getRedirectUri(): string {
-    // If running in Electron, use local loopback server or origin
+  static getRedirectUri(): string {
+    // If running in Electron, use local loopback server
     if (window.electronAPI) {
       return 'http://127.0.0.1:8888/callback';
     }
-    // Web or Capacitor
+    // Web or mobile: use origin callback or current path
     return `${window.location.origin}/callback`;
   }
 
@@ -76,18 +76,39 @@ export class SpotifyAuthService {
     if (token && Date.now() < expiresAt) {
       return token;
     }
-    return null;
+    // Return token anyway as synchronous fallback; getOrRefreshAccessToken handles async refresh
+    return token || null;
+  }
+
+  static async getOrRefreshAccessToken(): Promise<string | null> {
+    if (this.isDemoMode()) return null;
+    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+    const expiresAt = Number(localStorage.getItem(STORAGE_KEYS.EXPIRES_AT) || 0);
+
+    if (token && Date.now() < expiresAt) {
+      return token;
+    }
+
+    const refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+    if (refreshToken) {
+      const refreshed = await this.refreshAccessToken();
+      if (refreshed) return refreshed;
+    }
+
+    return token || null;
   }
 
   static isAuthenticated(): boolean {
     if (this.isDemoMode()) return true;
-    return !!this.getAccessToken();
+    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+    const refreshToken = localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
+    return Boolean(token || refreshToken);
   }
 
-  static async initiateLogin(): Promise<void> {
+  static async initiateLogin(useInAppWindow = false): Promise<void> {
     const clientId = this.getClientId();
     if (!clientId) {
-      throw new Error('Spotify Client ID is not configured. Please open settings.');
+      throw new Error('Spotify Client ID is not configured. Please enter your Client ID.');
     }
 
     const codeVerifier = generateRandomString(64);
@@ -104,24 +125,40 @@ export class SpotifyAuthService {
       code_challenge_method: 'S256',
       code_challenge: codeChallenge,
       redirect_uri: redirectUri,
+      show_dialog: 'true', // Ensures the Spotify permissions grant dialog is explicitly shown
     });
 
     const authUrl = `https://accounts.spotify.com/authorize?${params.toString()}`;
 
     if (window.electronAPI) {
-      await window.electronAPI.openExternal(authUrl);
+      if (useInAppWindow && window.electronAPI.openAuthWindow) {
+        await window.electronAPI.openAuthWindow(authUrl);
+      } else {
+        await window.electronAPI.openExternal(authUrl);
+      }
     } else {
       window.location.href = authUrl;
     }
   }
 
+  private static isExchangingCode = false;
+  private static lastExchangedCode: string | null = null;
+
   static async handleAuthCode(code: string): Promise<boolean> {
+    if (this.isExchangingCode || (this.lastExchangedCode === code && this.isAuthenticated())) {
+      console.log('Spotify auth code exchange already handled or in progress for this code');
+      return true;
+    }
+    this.isExchangingCode = true;
+    this.lastExchangedCode = code;
+
     const clientId = this.getClientId();
     const codeVerifier = localStorage.getItem(STORAGE_KEYS.CODE_VERIFIER);
     const redirectUri = this.getRedirectUri();
 
     if (!clientId || !codeVerifier) {
-      console.error('Missing clientId or codeVerifier');
+      console.error('Missing clientId or codeVerifier for OAuth token exchange');
+      this.isExchangingCode = false;
       return false;
     }
 
@@ -154,10 +191,14 @@ export class SpotifyAuthService {
         this.setDemoMode(false);
         return true;
       }
+
+      console.error('Spotify token exchange error response:', data);
       return false;
     } catch (err) {
       console.error('Failed to exchange auth code:', err);
       return false;
+    } finally {
+      this.isExchangingCode = false;
     }
   }
 

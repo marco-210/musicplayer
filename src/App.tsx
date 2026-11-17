@@ -18,6 +18,11 @@ import { extractPaletteFromImage, PRESET_PALETTES, ColorPalette } from './servic
 import { MOCK_USER, MOCK_TRACKS, MOCK_PLAYLISTS } from './services/mockData';
 
 export const App: React.FC = () => {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('apple_glass_theme');
+    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+  });
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [user, setUser] = useState<SpotifyUser | null>(MOCK_USER);
   const [currentTrack, setCurrentTrack] = useState<SpotifyTrack | null>(MOCK_TRACKS[0]);
@@ -28,6 +33,8 @@ export const App: React.FC = () => {
   const [palette, setPalette] = useState<ColorPalette>(PRESET_PALETTES.red);
   const [playlists, setPlaylists] = useState<SpotifyPlaylist[]>(MOCK_PLAYLISTS);
   const [selectedPlaylist, setSelectedPlaylist] = useState<SpotifyPlaylist | null>(null);
+  const [selectedPlaylistTracks, setSelectedPlaylistTracks] = useState<SpotifyTrack[]>([]);
+  const [isLoadingPlaylist, setIsLoadingPlaylist] = useState(false);
   const [likedTracks, setLikedTracks] = useState<SpotifyTrack[]>(MOCK_TRACKS);
   const [lyrics, setLyrics] = useState<LyricsLine[]>([]);
 
@@ -41,10 +48,47 @@ export const App: React.FC = () => {
   const [isSetupOpen, setIsSetupOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(SpotifyAuthService.isDemoMode());
 
+  // Apply theme to document element
+  useEffect(() => {
+    localStorage.setItem('apple_glass_theme', theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light');
+      document.body.classList.add('dark');
+      document.body.classList.remove('light');
+    } else {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+      document.body.classList.remove('dark');
+      document.body.classList.add('light');
+    }
+  }, [theme]);
+
+  // Handle standard browser OAuth redirect (e.g. http://localhost:5173/callback?code=...)
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const code = searchParams.get('code');
+    const error = searchParams.get('error');
+
+    if (error) {
+      console.error('Spotify OAuth error from redirect:', error);
+      window.history.replaceState({}, document.title, window.location.pathname.replace(/\/callback$/, '/'));
+    } else if (code) {
+      window.history.replaceState({}, document.title, window.location.pathname.replace(/\/callback$/, '/'));
+      SpotifyAuthService.handleAuthCode(code).then((success) => {
+        if (success) {
+          setIsDemoMode(false);
+          setIsSetupOpen(false);
+          loadUserData();
+        }
+      });
+    }
+  }, []);
+
   // Listen for Electron OAuth redirect code
   useEffect(() => {
     if (window.electronAPI) {
-      const unsubscribe = window.electronAPI.onSpotifyAuthCode(async (code) => {
+      const unsubscribeCode = window.electronAPI.onSpotifyAuthCode(async (code) => {
         const success = await SpotifyAuthService.handleAuthCode(code);
         if (success) {
           setIsDemoMode(false);
@@ -52,7 +96,13 @@ export const App: React.FC = () => {
           loadUserData();
         }
       });
-      return () => unsubscribe();
+      const unsubscribeError = window.electronAPI.onSpotifyAuthError?.((err) => {
+        console.warn('Electron OAuth status notice:', err);
+      });
+      return () => {
+        unsubscribeCode();
+        unsubscribeError?.();
+      };
     }
   }, []);
 
@@ -62,7 +112,9 @@ export const App: React.FC = () => {
 
     const unsubscribe = SpotifyPlayerService.subscribe((state) => {
       if (state.currentTrack) {
-        setCurrentTrack(state.currentTrack);
+        setCurrentTrack((prev) =>
+          prev?.id === state.currentTrack?.id ? prev : state.currentTrack
+        );
       }
       setIsPlaying(state.isPlaying);
       setProgressMs(state.progressMs);
@@ -92,19 +144,24 @@ export const App: React.FC = () => {
     loadUserData();
   }, [isDemoMode]);
 
-  // Extract dynamic liquid palette when track changes
+  // Extract dynamic liquid palette when track image actually changes
+  const trackId = currentTrack?.id;
+  const trackImg = currentTrack?.album?.images?.[0]?.url;
+
   useEffect(() => {
-    if (!currentTrack) return;
-    const imgUrl = currentTrack.album?.images?.[0]?.url;
-    extractPaletteFromImage(imgUrl).then((p) => {
+    if (!trackImg) return;
+    extractPaletteFromImage(trackImg).then((p) => {
       setPalette(p);
     });
+  }, [trackImg]);
 
-    // Fetch lyrics
-    SpotifyApiService.getLyrics(currentTrack.id).then((l) => {
+  // Fetch lyrics when track ID changes
+  useEffect(() => {
+    if (!trackId) return;
+    SpotifyApiService.getLyrics(trackId).then((l) => {
       setLyrics(l);
     });
-  }, [currentTrack]);
+  }, [trackId]);
 
   // Search effect
   useEffect(() => {
@@ -119,14 +176,37 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const handlePlayTrack = (track: SpotifyTrack) => {
-    SpotifyPlayerService.playTrack(track);
+  const handlePlayTrack = (track: SpotifyTrack, queueContext?: SpotifyTrack[]) => {
+    SpotifyPlayerService.playTrack(track, queueContext);
+  };
+
+  const handleSelectPlaylist = async (playlist: SpotifyPlaylist) => {
+    setSelectedPlaylist(playlist);
+    setIsLoadingPlaylist(true);
+    try {
+      const tracks = await SpotifyApiService.getPlaylistTracks(playlist.id);
+      setSelectedPlaylistTracks(tracks);
+    } catch {
+      setSelectedPlaylistTracks(MOCK_TRACKS);
+    } finally {
+      setIsLoadingPlaylist(false);
+    }
+  };
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
   return (
-    <div className="relative w-full h-full flex overflow-hidden font-sans select-none text-white bg-[#0D0D11]">
+    <div
+      className={`relative w-full h-full flex overflow-hidden font-sans select-none transition-colors duration-300 ${
+        theme === 'dark'
+          ? 'dark text-white bg-[#0D0D11]'
+          : 'light text-neutral-900 bg-[#F5F5F7]'
+      }`}
+    >
       {/* 60fps GPU Liquid Canvas Background */}
-      <LiquidCanvas palette={palette} intensity={isPlaying ? 1.2 : 0.6} />
+      <LiquidCanvas palette={palette} intensity={isPlaying ? 1.2 : 0.6} theme={theme} />
 
       {/* Apple Music Translucent Sidebar */}
       <Sidebar
@@ -152,6 +232,8 @@ export const App: React.FC = () => {
           onToggleLyrics={() => setShowLyrics(!showLyrics)}
           onOpenSettings={() => setIsSetupOpen(true)}
           isDemoMode={isDemoMode}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
         {/* Content Container */}
@@ -159,34 +241,44 @@ export const App: React.FC = () => {
           {searchQuery ? (
             /* Search Results */
             <div className="space-y-8">
-              <h1 className="text-2xl font-bold text-white">Results for "{searchQuery}"</h1>
+              <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">
+                Results for "{searchQuery}"
+              </h1>
 
               {searchResults.tracks.length > 0 && (
                 <div>
-                  <h2 className="text-lg font-semibold text-white/80 mb-3">Songs</h2>
-                  <div className="rounded-2xl glass-card divide-y divide-white/[0.04]">
+                  <h2 className="text-lg font-semibold text-neutral-700 dark:text-white/80 mb-3">
+                    Songs
+                  </h2>
+                  <div className="rounded-2xl glass-card divide-y divide-black/[0.04] dark:divide-white/[0.04]">
                     {searchResults.tracks.map((track) => (
                       <div
                         key={track.id}
-                        onClick={() => handlePlayTrack(track)}
-                        className="flex items-center justify-between p-3.5 hover:bg-white/[0.06] cursor-pointer transition-colors group"
+                        onClick={() => handlePlayTrack(track, searchResults.tracks)}
+                        className="flex items-center justify-between p-3.5 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer transition-colors group"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={track.album.images[0]?.url}
-                            alt={track.name}
-                            className="w-10 h-10 rounded-lg object-cover"
-                          />
+                          {track.album?.images?.[0]?.url ? (
+                            <img
+                              src={track.album.images[0].url}
+                              alt={track.name}
+                              className="w-10 h-10 rounded-lg object-cover bg-neutral-200 dark:bg-neutral-800"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-black/5 dark:bg-white/5 text-neutral-400">
+                              ♪
+                            </div>
+                          )}
                           <div className="min-w-0">
-                            <div className="font-semibold text-white truncate group-hover:text-[#FA233B] transition-colors">
+                            <div className="font-semibold text-neutral-900 dark:text-white truncate group-hover:text-[#FA233B] transition-colors">
                               {track.name}
                             </div>
-                            <div className="text-xs text-white/50 truncate">
-                              {track.artists.map((a) => a.name).join(', ')}
+                            <div className="text-xs text-neutral-500 dark:text-white/50 truncate">
+                              {track.artists?.map((a) => a.name).join(', ') || 'Unknown Artist'}
                             </div>
                           </div>
                         </div>
-                        <span className="text-xs text-white/40 font-mono">
+                        <span className="text-xs text-neutral-400 dark:text-white/40 font-mono">
                           {Math.floor(track.duration_ms / 60000)}:
                           {String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, '0')}
                         </span>
@@ -198,24 +290,36 @@ export const App: React.FC = () => {
 
               {searchResults.playlists.length > 0 && (
                 <div>
-                  <h2 className="text-lg font-semibold text-white/80 mb-3">Playlists</h2>
+                  <h2 className="text-lg font-semibold text-neutral-700 dark:text-white/80 mb-3">
+                    Playlists
+                  </h2>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {searchResults.playlists.map((p) => (
                       <div
                         key={p.id}
                         onClick={() => {
-                          setSelectedPlaylist(p);
+                          handleSelectPlaylist(p);
                           setSearchQuery('');
                         }}
-                        className="rounded-2xl glass-card p-3 cursor-pointer group"
+                        className="rounded-2xl glass-card glass-card-interactive p-3 cursor-pointer group"
                       >
-                        <img
-                          src={p.images[0]?.url}
-                          alt={p.name}
-                          className="w-full aspect-square rounded-xl object-cover mb-2"
-                        />
-                        <div className="text-sm font-semibold text-white truncate">{p.name}</div>
-                        <div className="text-xs text-white/40 truncate">{p.owner.display_name}</div>
+                        {p.images?.[0]?.url ? (
+                          <img
+                            src={p.images[0].url}
+                            alt={p.name}
+                            className="w-full aspect-square rounded-xl object-cover mb-2 bg-neutral-200 dark:bg-neutral-800"
+                          />
+                        ) : (
+                          <div className="w-full aspect-square rounded-xl mb-2 bg-black/5 dark:bg-white/5 flex items-center justify-center text-neutral-400">
+                            ♫
+                          </div>
+                        )}
+                        <div className="text-sm font-semibold text-neutral-900 dark:text-white truncate">
+                          {p.name}
+                        </div>
+                        <div className="text-xs text-neutral-500 dark:text-white/40 truncate">
+                          {p.owner?.display_name || 'Spotify'}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -223,33 +327,39 @@ export const App: React.FC = () => {
               )}
 
               {searchResults.tracks.length === 0 && searchResults.playlists.length === 0 && (
-                <div className="text-center py-20 text-white/40">No results found for "{searchQuery}".</div>
+                <div className="text-center py-20 text-neutral-400 dark:text-white/40">
+                  No results found for "{searchQuery}".
+                </div>
               )}
             </div>
           ) : selectedPlaylist ? (
             /* Selected Playlist View */
             <PlaylistDetailView
               playlist={selectedPlaylist}
-              tracks={likedTracks}
+              tracks={selectedPlaylistTracks}
+              isLoading={isLoadingPlaylist}
               onBack={() => setSelectedPlaylist(null)}
-              onPlayTrack={handlePlayTrack}
+              onPlayTrack={(t) => handlePlayTrack(t, selectedPlaylistTracks)}
             />
           ) : activeTab === 'home' ? (
             /* Home / Listen Now View */
             <HomeView
               recentlyPlayed={likedTracks}
               playlists={playlists}
-              onSelectPlaylist={(pl) => setSelectedPlaylist(pl)}
-              onPlayTrack={handlePlayTrack}
+              onSelectPlaylist={handleSelectPlaylist}
+              onPlayTrack={(t) => handlePlayTrack(t, likedTracks)}
             />
           ) : activeTab === 'browse' ? (
             /* Browse / Radio View */
-            <BrowseView onPlayTrack={handlePlayTrack} tracks={likedTracks} />
+            <BrowseView onPlayTrack={(t) => handlePlayTrack(t, likedTracks)} tracks={likedTracks} />
           ) : (
             /* Library / Liked Songs / Playlists View */
             <LibraryView
               likedTracks={likedTracks}
-              onPlayTrack={handlePlayTrack}
+              playlists={playlists}
+              onPlayTrack={(t) => handlePlayTrack(t, likedTracks)}
+              onSelectPlaylist={handleSelectPlaylist}
+              activeTab={activeTab}
               title={
                 activeTab === 'liked'
                   ? 'Liked Songs'
@@ -259,6 +369,8 @@ export const App: React.FC = () => {
                   ? 'Artists'
                   : activeTab === 'albums'
                   ? 'Albums'
+                  : activeTab === 'playlists'
+                  ? 'All Playlists'
                   : 'Library Songs'
               }
             />
